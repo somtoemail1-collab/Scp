@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CONTAINMENT // 173</title>
+  <style>
+    :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#070909;color:#dce3df;font-family:"Courier New",monospace;overflow:hidden}canvas{display:block;width:100vw;height:100vh;image-rendering:auto}#hud{position:fixed;inset:0;pointer-events:none}.top{position:absolute;left:24px;right:24px;top:18px;display:flex;justify-content:space-between;align-items:flex-start}.brand{font-weight:900;font-size:13px;letter-spacing:3px;color:#e9eeec}.brand b{color:#b9ff3d}.box{background:rgba(8,12,11,.82);border:1px solid rgba(185,255,61,.22);padding:10px 12px;min-width:180px;backdrop-filter:blur(4px)}.stat{height:5px;background:#242927;margin-top:7px}.stat i{display:block;height:100%;background:#b9ff3d;width:100%;box-shadow:0 0 12px #b9ff3d55}.label{font-size:9px;letter-spacing:2px;color:#89948f}.mission{position:absolute;left:24px;bottom:24px;width:280px}.mission strong{display:block;color:#b9ff3d;font-size:11px;margin-bottom:7px}.mission span{font-size:11px;line-height:1.6}.inventory{position:absolute;right:24px;bottom:24px;text-align:right}.inventory strong{color:#b9ff3d;font-size:11px}#start,#end{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(39,48,43,.92),rgba(5,7,7,.98));z-index:5;pointer-events:auto}.card{text-align:center;width:min(620px,calc(100vw - 40px));border-top:1px solid #b9ff3d;border-bottom:1px solid rgba(185,255,61,.28);padding:42px 20px;background:rgba(8,11,10,.75)}.eyebrow{font-size:10px;letter-spacing:5px;color:#9ca8a2}.card h1{font-size:clamp(42px,8vw,78px);line-height:.85;margin:18px 0 24px;letter-spacing:-5px}.card h1 i{color:#b9ff3d;font-style:normal}.card p{max-width:470px;margin:0 auto 28px;color:#aab4af;font-size:12px;line-height:1.8}.card button{border:1px solid #b9ff3d;background:#b9ff3d;color:#111;border-radius:0;padding:15px 28px;font:900 11px "Courier New";letter-spacing:3px;cursor:pointer}.card button:hover{background:#d5ff86}.controls{display:flex;justify-content:center;gap:18px;margin-bottom:24px;color:#738079;font-size:9px}.controls b{color:#dce3df;border:1px solid #59635e;padding:5px 7px;margin-right:5px}#end{display:none}.flash{position:fixed;inset:0;background:#edf5ef;opacity:0;pointer-events:none;z-index:4}.damage{position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(211,30,30,.45);opacity:0}.blink{position:absolute;width:150px;height:150px;border:1px solid #b9ff3d;border-radius:50%;opacity:0;transform:translate(-50%,-50%)}
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div class="damage" id="damage"></div><div class="blink" id="blink"></div><div class="top"><div class="brand">SITE—<b>17</b> / CONTAINMENT</div><div class="box"><div class="label">HUMAN VITALS</div><div class="stat"><i id="health"></i></div></div></div><div class="mission box"><strong id="phase">OBJECTIVE 01</strong><span id="task">Locate the electrical relay and restore facility power.</span></div><div class="inventory box"><div class="label">ACCESS / INVENTORY</div><strong id="cards">LVL-1 KEYCARD ×0</strong></div></div>
+<div class="flash" id="flash"></div>
+<div id="start"><div class="card"><div class="eyebrow">FOUNDATION DIRECTIVE</div><h1>CONTAINMENT<br><i>174</i></h1><p>The containment wing is failing. Restore power, collect access cards, and reach the evacuation lift. Maintain line of sight with the statue. Never let it move.</p><div class="controls"><span><b>WASD</b>MOVE</span><span><b>SHIFT</b>SPRINT</span><span><b>E</b>INTERACT</span></div><button id="begin">ENTER SECTOR</button></div></div>
+<div id="end"><div class="card"><div class="eyebrow" id="endeyebrow">STATUS REPORT</div><h1 id="endtitle">CONTAINED</h1><p id="endtext"></p><button id="again">RESTART SHIFT</button></div></div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const keys={},mouse={x:0,y:0};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.toLowerCase()=='e')interact()});addEventListener('keyup',e=>keys[e.key.toLowerCode?e.key.toLowerCode():e.key.toLowerCase()]=0);
+addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+let running=false,won=false,last=0,t=0,shake=0,health=100;
+const world={w:1800,h:1100};let player,statue,cards,items,particles=[];
+const walls=[
+ {x:0,y:0,w:1800,h:60},{x:0,y:1040,w:1800,h:60},{x:0,y:0,w:60,h:1100},{x:1740,y:0,w:60,h:1100},
+ {x:280,y:60,w:40,h:260},{x:280,y:420,w:40,h:620},{x:600,y:60,w:40,h:370},{x:600,y:530,w:40,h:510},
+ {x:940,y:60,w:40,h:240},{x:940,y:400,w:40,h:640},{x:1280,y:60,w:40,h:340},{x:1280,y:500,w:40,h:540},
+ {x:320,y:330,w:280,h:40},{x:640,y:530,w:300,h:40},{x:980,y:300,w:300,h:40},{x:1320,y:500,w:420,h:40},
+ {x:320,y:720,w:280,h:40},{x:980,y:760,w:300,h:40},{x:1320,y:840,w:420,h:40}
+];
+function reset(){health=100;won=false;running=true;player={x:150,y:150,r:14,seen:false};statue={x:1000,y:650,r:22};cards=[{x:510,y:230,taken:false},{x:1130,y:880,taken:false},{x:1580,y:260,taken:false}];items={relay:{x:1450,y:150,active:false},lift:{x:1640,y:920,open:false}};t=0;particles=[];document.getElementById('end').style.display='none';document.getElementById('start').style.display='none';updateHud();last=performance.now();requestAnimationFrame(loop)}
+document.getElementById('begin').onclick=reset;document.getElementById('again').onclick=reset;
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}function blocked(nx,ny,r){if(nx-r<60||nx+r>1740||ny-r<60||ny+r>1040)return true;for(const q of walls)if(nx+r>q.x&&nx-r<q.x+q.w&&ny+r>q.y&&ny-r<q.y+q.h)return true;return false}
+function seen(){const dx=statue.x-player.x,dy=statue.y-player.y,len=Math.hypot(dx,dy)||1;for(let d=20;d<len;d+=20){let x=player.x+dx*d/len,y=player.y+dy*d/len;for(const w of walls)if(x>w.x&&x<w.x+w.w&&y>w.y&&y<w.y+w.h)return false}return true}
+function interact(){if(!running)return;let got=false;if(dist(player,cards[0])<45){cards[0].taken=true;got=true}if(dist(player,cards[1])<45){cards[1].taken=true;got=true}if(dist(player,cards[2])<45){cards[2].taken=true;got=true}if(dist(player,items.relay)<55&&!items.relay.active){items.relay.active=true;got=true;burst(items.relay.x,items.relay.y,'#b9ff3d')}if(dist(player,items.lift)<70&&items.relay.active&&cards.every(c=>c.taken)){finish(true)}if(got)updateHud()}
+function updateHud(){const n=cards.filter(c=>c.taken).length;document.getElementById('cards').textContent=`LVL-1 KEYCARD ×${n}`;document.getElementById('health').style.width=health+'%';let phase='OBJECTIVE 01',task='Locate the electrical relay and restore facility power.';if(items.relay.active){phase='OBJECTIVE 02';task='Collect 3 access cards. Retrieve the final authorization.'}if(items.relay.active&&cards.every(c=>c.taken)){phase='OBJECTIVE 03';task='Proceed to the evacuation lift.'}document.getElementById('phase').textContent=phase;document.getElementById('task').textContent=task}
+function burst(x,y,color){for(let i=0;i<24;i++)particles.push({x,y,vx:(Math.random-.5)*220,vy:(Math.random-.5)*220,a:1,c:color})}
+function finish(win){running=false;won=win;const e=document.getElementById('end');e.style.display='grid';document.getElementById('endeyebrow').textContent=win?'FOUNDATION DIRECTIVE COMPLETE':'CONTAINMENT BREACH';document.getElementById('endtitle').textContent=win?'EXTRACTED':'NECK BREAK';document.getElementById('endtext').textContent=win?'Sector power restored. Subject retrieval authorized.':'Line of sight was lost. SCP activity detected.'}
+function loop(now){if(!running)return;let dt=Math.min((now-last)/1000,.033);last=now;t+=dt;let speed=(keys.shift?210:130)*dt;let dx=(keys.d?1:0)-(keys.a?1:0),dy=(keys.s?1:0)-(keys.w?1:0),l=Math.hypot(dx,dy)||1;if(!blocked(player.x+dx/l*speed,player.y,player.r))player.x+=dx/l*speed;if(!blocked(player.x,player.y+dy/l*speed,player.r))player.y+=dy/l*speed;
+ if(seen()){player.seen=true}else{player.seen=false}
+ if(!seen()){let a=Math.atan2(player.y-statue.y,player.x-statue.x);statue.x+=Math.cos(a)*85*dt;statue.y+=Math.sin(a)*85*dt;if(dist(player,statue)<28){health-=38*dt;document.getElementById('damage').style.opacity=Math.min(1,(100-health)/100)}}
+ if(!items.relay.active){document.getElementById('blink').style.opacity=0}else if(Math.random()<.015){document.getElementById('blink').style.opacity=.6;setTimeout(()=>document.getElementById('blink').style.opacity=0,55)}
+ if(dist(player,statue)<statue.r+player.r)finish(false);if(health<=0)finish(false);draw();requestAnimationFrame(loop)}
+function draw(){ctx.fillStyle='#090c0b';ctx.fillRect(0,0,W,H);const scale=Math.min(W/world.w,H/world.h)*1.05,offx=(W-world.w*scale)/2,offy=(H-world.h*scale)/2;ctx.save();ctx.translate(offx,offy);ctx.scale(scale,scale);
+ ctx.fillStyle='#111615';ctx.fillRect(0,0,world.w,world.h);ctx.strokeStyle='#1d2421';ctx.lineWidth=1;for(let x=60;x<1800;x+=50){ctx.beginPath();ctx.moveTo(x,60);ctx.lineTo(x,1040);ctx.stroke()}for(let y=60;y<1100;y+=50){ctx.beginPath();ctx.moveTo(60,y);ctx.lineTo(1740,y);ctx.stroke()}
+ ctx.fillStyle='#151a18';for(const w of walls){ctx.fillRect(w.x,w.y,w.w,w.h);ctx.strokeStyle='#303833';ctx.strokeRect(w.x+.5,w.y+.5,w.w-1,w.h-1)}
+ ctx.fillStyle='#1c2320';ctx.fillRect(1370,100,160,100);ctx.strokeStyle=items.relay.active?'#b9ff3d':'#69756e';ctx.strokeRect(1370,100,160,100);ctx.fillStyle=items.relay.active?'#b9ff3d':'#ff4d38';ctx.fillRect(1402,125,95,20);
+ if(items.relay.active)for(let i=0;i<4;i++){ctx.globalAlpha=.12+i*.08;ctx.fillStyle='#b9ff3d';ctx.fillRect(1390+i*32,155,18,12)}ctx.globalAlpha=1;
+ ctx.fillStyle='#1b211f';ctx.fillRect(1585,860,115,130);ctx.strokeStyle=items.relay.active&&cards.every(c=>c.taken)?'#b9ff3d':'#59635e';ctx.lineWidth=3;ctx.strokeRect(1585,860,115,130);
+ for(const c of cards)if(!c.taken){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(Math.sin(t*3+c.x)*.08);ctx.fillStyle='#b9ff3d';ctx.fillRect(-18,-12,36,24);ctx.fillStyle='#101410';ctx.fillRect(-10,-6,20,5);ctx.restore()}
+ ctx.fillStyle='#d9dfdc';ctx.beginPath();ctx.arc(statue.x,statue.y-10,16,0,Math.PI*2);ctx.fill();ctx.fillRect(statue.x-16,statue.y-2,32,42);ctx.fillStyle='#6f7773';ctx.fillRect(statue.x-11,statue.y+40,9,18);ctx.fillRect(statue.x+2,statue.y+40,9,18);ctx.strokeStyle='#7f8984';ctx.beginPath();ctx.moveTo(statue.x,statue.y+4);ctx.lineTo(statue.x,statue.y+25);ctx.stroke();
+ ctx.fillStyle='#dce5df';ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#252d29';ctx.fillRect(player.x-5,player.y-5,10,10);ctx.fillStyle='#b9ff3d';ctx.fillRect(player.x-2,player.y-18,4,36);
+ for(const p of particles){ctx.globalAlpha=p.a;ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,3,3)}ctx.globalAlpha=1;particles=particles.filter(p=>p.a>.02);particles.forEach(p=>{p.x+=p.vx*.016;p.y+=p.vy*.016;p.a-=.018});
+ const sx=(player.x/1800)*W,Wm=W;const sy=(player.y/1100)*H;
+ ctx.restore();if(!seen()){const b=document.getElementById('blink');b.style.left=(offx+statue.x*scale)+'px';b.style.top=(offy+statue.y*scale)+'px';b.style.opacity=.15}else document.getElementById('blink').style.opacity=0;
+}
+</script>
+</body>
+</html>
